@@ -1,0 +1,28 @@
+{
+  "manifest_version": 3,
+  "name": "ShrinkBox - Bulk Unsubscribe & Email Cleanup",
+  "short_name": "ShrinkBox",
+  "version": "0.1.0",
+  "description": "Unsubscribe in bulk and clean up old emails in Gmail.",
+  "minimum_chrome_version": "116",
+  "permissions": ["identity", "storage", "sidePanel"],
+  "host_permissions": [
+    "https://gmail.googleapis.com/*",
+    "https://oauth2.googleapis.com/*"
+  ],
+  "oauth2": {
+    "client_id": "94610618223-8lstrkmoaotopmsd94g833uvhe6b5qd3.apps.googleusercontent.com",
+    "scopes": ["https://www.googleapis.com/auth/gmail.modify"]
+  },
+  "background": { "service_worker": "background/service-worker.js" },
+  "side_panel": { "default_path": "sidepanel/index.html" },
+  "action": {
+    "default_title": "Open ShrinkBox",
+    "default_icon": { "16": "icons/icon16.png", "48": "icons/icon48.png" }
+  },
+  "icons": {
+    "16": "icons/icon16.png",
+    "48": "icons/icon48.png",
+    "128": "icons/icon128.png"
+  }
+}
