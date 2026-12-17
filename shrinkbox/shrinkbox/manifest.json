@@ -8,7 +8,9 @@
   "permissions": ["identity", "storage", "sidePanel"],
   "host_permissions": [
     "https://gmail.googleapis.com/*",
-    "https://oauth2.googleapis.com/*"
+    "https://oauth2.googleapis.com/*",
+    "https://generativelanguage.googleapis.com/*",
+    "http://localhost:11434/*"
   ],
   "oauth2": {
     "client_id": "94610618223-8lstrkmoaotopmsd94g833uvhe6b5qd3.apps.googleusercontent.com",

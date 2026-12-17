@@ -5,6 +5,8 @@ import { unsubscribeMany } from '../core/unsubscriber.js';
 import { findEmailIds, trashIds } from '../core/cleaner.js';
 import { loadState, saveState, mergeScan, emptyState } from '../core/storage.js';
 import { DAY, fmt, timeAgo } from '../core/util.js';
+import { askJson, PROVIDERS, currentModel } from '../core/llm.js';
+import { TRIAGE_SCHEMA, TRIAGE_SYSTEM, describeSender } from '../core/schema.js';
 
 const app = document.getElementById('app');
 
@@ -24,6 +26,7 @@ const ui = {
   busy: null, // { text, cancel? }
   message: null, // { kind, text, action? }
   refocusSearch: false,
+  ai: new Map(), // sender email -> { text, final } for the inline AI check
 };
 
 /* ---------- tiny DOM helper (builds elements safely, never parses HTML) ---------- */
@@ -61,6 +64,7 @@ function header(withMenu) {
         'div',
         { class: 'top-actions' },
         state.account && h('span', { class: 'acct', title: state.account }, state.account),
+        h('button', { class: 'link', onClick: () => openTab(chrome.runtime.getURL('ai/index.html')) }, 'AI triage'),
         h('button', { class: 'link', onClick: startScan, disabled: !!ui.busy }, 'Rescan'),
         h('button', { class: 'link', onClick: doSignOut, disabled: !!ui.busy }, 'Sign out')
       )
@@ -348,6 +352,9 @@ function row(s) {
     );
   }
 
+  const ai = ui.ai.get(s.email);
+  if (!ai) chips.push(h('button', { class: 'btn btn-sm', title: 'Ask the AI model whether this sender is safe to bulk delete', onClick: () => aiCheck(s) }, 'AI check'));
+
   return h(
     'li',
     { class: 'row' + (ui.selected.has(s.email) ? ' is-selected' : '') },
@@ -363,8 +370,71 @@ function row(s) {
     }),
     h('div', { class: 'who' }, h('div', { class: 'name', title: s.name || s.email }, s.name || s.email), s.name && h('div', { class: 'addr', title: s.email }, s.email)),
     h('div', { class: 'meta' }, h('div', { class: 'cnt' }, `${fmt(s.count)} ${plural(s.count, 'email', 'emails')}`), h('div', { class: 'last' }, `Last ${timeAgo(s.lastDate)}`)),
-    chips.length > 0 && h('div', { class: 'status' }, chips)
+    chips.length > 0 && h('div', { class: 'status' }, chips),
+    ai && h('div', { class: 'ai-out' + (ai.error ? ' ai-bad' : ''), 'data-ai': s.email, 'aria-live': 'polite' }, ai.final || previewTriage(ai.text))
   );
+}
+
+// Turns the half-written JSON reply into readable text, e.g. "promotion: safe to bulk delete. Sale em…".
+// Fields are picked out as they complete, so the sentence grows while the model is still writing.
+function previewTriage(text) {
+  const cat = /"category"\s*:\s*"([a-z_]+)"/.exec(text)?.[1];
+  const safe = /"safe_to_bulk_delete"\s*:\s*(true|false)/.exec(text)?.[1];
+  let reason = /"reason"\s*:\s*"((?:[^"\\]|\\.)*)/.exec(text)?.[1];
+  if (reason) {
+    try { reason = JSON.parse(`"${reason.replace(/\\$/, '')}"`); } catch {}
+  }
+  const head = [cat, safe && (safe === 'true' ? 'safe to bulk delete' : 'keep, do not bulk delete')].filter(Boolean).join(': ');
+  return [head, reason].filter(Boolean).join('. ') || 'Thinking…';
+}
+
+// Streams the model's reply into the row while it arrives. Only the one row's text is updated,
+// so the list does not re-render (and lose scroll or selection) on every chunk.
+async function aiCheck(s) {
+  const { aiSettings: stored } = await chrome.storage.local.get('aiSettings');
+  const aiSettings = stored && { ...stored, model: currentModel(stored.provider, stored.model) };
+  const needsKey = !aiSettings || (PROVIDERS[aiSettings.provider]?.needsKey && !aiSettings.apiKey);
+  if (needsKey) {
+    openTab(chrome.runtime.getURL('ai/index.html'));
+    return;
+  }
+  const entry = { text: '', final: null, error: false };
+  ui.ai.set(s.email, entry);
+  viewMain();
+  const out = () => app.querySelector(`[data-ai="${CSS.escape(s.email)}"]`);
+  try {
+    const r = await askJson({
+      ...aiSettings,
+      system: TRIAGE_SYSTEM,
+      prompt: describeSender({ ...s, daysSinceLast: Math.floor((Date.now() - s.lastDate) / DAY) }),
+      schema: TRIAGE_SCHEMA,
+      onDelta: (text, attempt) => {
+        // A retry starts a fresh reply, so drop the rejected one.
+        if (attempt !== entry.attempt) {
+          entry.attempt = attempt;
+          entry.text = '';
+        }
+        entry.text += text;
+        const el = out();
+        if (el) el.textContent = previewTriage(entry.text);
+      },
+    });
+    if (r.ok) {
+      const v = r.value;
+      entry.final = `${v.category}: ${v.safe_to_bulk_delete ? 'safe to bulk delete' : 'keep, do not bulk delete'} (${Math.round(v.confidence * 100)}%). ${v.reason}`;
+    } else {
+      entry.error = true;
+      entry.final = 'The model did not return a valid answer. Nothing was changed.';
+    }
+  } catch (err) {
+    entry.error = true;
+    entry.final = `AI check failed: ${err.message}`;
+  }
+  const el = out();
+  if (el) {
+    el.textContent = entry.final;
+    el.classList.toggle('ai-bad', entry.error);
+  }
 }
 
 function actionBar() {

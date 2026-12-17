@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>ShrinkBox AI triage</title>
+    <link rel="stylesheet" href="../sidepanel/styles.css" />
+    <link rel="stylesheet" href="ai.css" />
+  </head>
+  <body>
+    <main class="ai">
+      <h1>AI sender triage</h1>
+      <p class="fine">Experimental. Sends only the sender name, address, email count and days since last email to the model you pick. Never email text.</p>
+
+      <section>
+        <h2>Model</h2>
+        <label>Provider
+          <select id="provider"></select>
+        </label>
+        <label>Model <input id="model" /></label>
+        <label id="key-row">Gemini API key <input id="apiKey" type="password" autocomplete="off" placeholder="from aistudio.google.com/apikey" /></label>
+        <label id="url-row">Ollama URL <input id="baseUrl" placeholder="http://localhost:11434" /></label>
+        <p class="fine" id="provider-note"></p>
+      </section>
+
+      <section>
+        <h2>Sender</h2>
+        <label>Pick a scanned sender <select id="pick"></select></label>
+        <label>Name <input id="s-name" /></label>
+        <label>Address <input id="s-email" /></label>
+        <div class="two">
+          <label>Emails <input id="s-count" type="number" min="1" /></label>
+          <label>Days since last <input id="s-days" type="number" min="0" /></label>
+        </div>
+        <div class="row">
+          <button class="btn btn-primary" id="run">Classify</button>
+          <button class="btn" id="stop" disabled>Stop</button>
+        </div>
+      </section>
+
+      <section>
+        <h2>Reply (streaming)</h2>
+        <pre id="stream" aria-live="polite"></pre>
+        <div id="attempts"></div>
+        <div id="result"></div>
+        <p id="stats" class="fine"></p>
+      </section>
+    </main>
+    <script type="module" src="app.js"></script>
+  </body>
+</html>
